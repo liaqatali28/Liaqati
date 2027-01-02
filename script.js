@@ -147,7 +147,8 @@ wishlistButton.onclick = () => {
       description,
       category,
       stockInfo,
-      detailsLink,
+            detailsLink,
+      wishlistButton,
       order
     );
 
