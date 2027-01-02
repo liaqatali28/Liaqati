@@ -82,6 +82,43 @@ function renderProducts(query = "") {
     detailsLink.textContent = "View Details";
     detailsLink.href =
       "product.html?id=" + encodeURIComponent(product.id);
+    // Wishlist button
+const wishlistButton = document.createElement("button");
+wishlistButton.className = "wishlist-button";
+
+const wishlistKey = "alibuyo_wishlist";
+
+function getWishlist() {
+  try {
+    return JSON.parse(localStorage.getItem(wishlistKey) || "[]");
+  } catch {
+    return [];
+  }
+}
+
+function updateWishlistButton() {
+  const saved = getWishlist();
+  const exists = saved.some(id => String(id) === String(product.id));
+
+  wishlistButton.textContent = exists ? "❤️ Saved" : "♡ Add to Wishlist";
+  wishlistButton.style.background = exists ? "#ffe1e1" : "#f1f1f1";
+  wishlistButton.style.color = "#b83232";
+}
+
+updateWishlistButton();
+
+wishlistButton.onclick = () => {
+  let saved = getWishlist();
+
+  if (saved.some(id => String(id) === String(product.id))) {
+    saved = saved.filter(id => String(id) !== String(product.id));
+  } else {
+    saved.push(product.id);
+  }
+
+  localStorage.setItem(wishlistKey, JSON.stringify(saved));
+  updateWishlistButton();
+};
 
     let order;
 
