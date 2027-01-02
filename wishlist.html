@@ -1,0 +1,119 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Wishlist | ALIBUYO</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f5f7f5;color:#222}
+header{background:#087b45;color:white;padding:18px;text-align:center}
+header a{color:white;text-decoration:none}
+main{max-width:1000px;margin:25px auto;padding:15px}
+h2{color:#087b45}
+#items{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px}
+.item{background:white;border-radius:10px;padding:14px;box-shadow:0 2px 9px #0001}
+.item img{width:100%;height:180px;object-fit:contain}
+.item h3{margin:10px 0}
+.price{font-weight:bold;color:#087b45}
+button,.details{display:inline-block;border:0;border-radius:5px;padding:10px 13px;margin:5px 3px;cursor:pointer;text-decoration:none}
+.remove{background:#b83232;color:white}
+.details{background:#087b45;color:white}
+#empty{background:white;padding:25px;border-radius:8px;text-align:center}
+</style>
+</head>
+<body>
+
+<header>
+<h1>ALIBUYO</h1>
+<a href="index.html">← Back to Marketplace</a>
+</header>
+
+<main>
+<h2>❤️ My Wishlist</h2>
+<p>Your saved favourite products.</p>
+<div id="items"></div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL="https://kqszuasrabyztzxveyju.supabase.co";
+const SUPABASE_KEY="sb_publishable_6Ya7mrvaqMflCOpCVfBVLA_yZ74T1PV";
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+const container=document.getElementById("items");
+const KEY="alibuyo_wishlist";
+
+function getSaved(){
+ try{return JSON.parse(localStorage.getItem(KEY)||"[]")}
+ catch{return []}
+}
+
+function save(ids){
+ localStorage.setItem(KEY,JSON.stringify(ids));
+}
+
+async function loadWishlist(){
+ const ids=getSaved();
+ container.innerHTML="";
+
+ if(!ids.length){
+  container.innerHTML='<div id="empty">Your wishlist is empty. ❤️<br><br><a href="index.html">Explore Products</a></div>';
+  return;
+ }
+
+ const {data,error}=await db
+  .from("products")
+  .select("id,name,price,image_url,stock_quantity")
+  .in("id",ids)
+  .eq("is_active",true);
+
+ if(error){
+  container.textContent="Wishlist could not be loaded. Please try again.";
+  console.error(error);
+  return;
+ }
+
+ if(!data||!data.length){
+  container.innerHTML='<div id="empty">No saved products are currently available.</div>';
+  return;
+ }
+
+ data.forEach(product=>{
+  const card=document.createElement("div");
+  card.className="item";
+
+  const img=document.createElement("img");
+  img.src=product.image_url||"";
+  img.alt=product.name||"Product";
+
+  const name=document.createElement("h3");
+  name.textContent=product.name;
+
+  const price=document.createElement("p");
+  price.className="price";
+  price.textContent="PKR "+Number(product.price).toLocaleString("en-PK");
+
+  const details=document.createElement("a");
+  details.className="details";
+  details.textContent="View Details";
+  details.href="product.html?id="+encodeURIComponent(product.id);
+
+  const remove=document.createElement("button");
+  remove.className="remove";
+  remove.textContent="Remove ❤️";
+  remove.onclick=()=>{
+   save(getSaved().filter(id=>String(id)!==String(product.id)));
+   loadWishlist();
+  };
+
+  card.append(img,name,price,details,remove);
+  container.appendChild(card);
+ });
+}
+
+loadWishlist();
+</script>
+</body>
+</html>
