@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -19,7 +20,7 @@ h1{font-size:28px}
 .back{display:block;max-width:950px;margin:20px auto;color:#18794e;text-decoration:none}
 .panel{background:#f7faf7;padding:18px;border-radius:10px;margin-top:20px}
 label{display:block;margin-top:13px;font-weight:bold;font-size:14px}
-input,textarea,button{width:100%;padding:12px;margin-top:7px;border:1px solid #ddd;border-radius:7px;font-size:15px}
+input,textarea,select,button{width:100%;padding:12px;margin-top:7px;border:1px solid #ddd;border-radius:7px;font-size:15px}
 button{background:#18794e;color:white;border:0;font-weight:bold;cursor:pointer}
 button:disabled{opacity:.6}
 .note{font-size:13px;color:#666;line-height:1.6}
@@ -27,10 +28,20 @@ button:disabled{opacity:.6}
 .viewer{display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.95);align-items:center;justify-content:center;padding:15px}
 .viewer img{max-width:100%;max-height:90vh;object-fit:contain}
 .close{position:absolute;top:15px;right:22px;color:white;font-size:38px;background:none;border:0;width:auto}
+.reviews{max-width:950px;margin:20px auto;background:white;padding:22px;border-radius:15px}
+.rating-summary{font-size:20px;font-weight:bold;color:#18794e;margin:12px 0}
+.stars{color:#e6a400;font-size:21px;letter-spacing:2px}
+.review-card{border-bottom:1px solid #eee;padding:15px 0}
+.review-card:last-child{border-bottom:0}
+.review-name{font-weight:bold}
+.review-date{font-size:12px;color:#777;margin-top:5px}
+.review-text{line-height:1.7;overflow-wrap:anywhere}
+.review-message{font-size:14px;line-height:1.6}
 @media(max-width:650px){
 .container{grid-template-columns:1fr;padding:15px;gap:15px}
 .product-image{height:300px}
 h1{font-size:23px}
+.reviews{padding:15px}
 }
 </style>
 </head>
@@ -41,6 +52,41 @@ h1{font-size:23px}
 <div class="container" id="product">
 <p>Loading product details...</p>
 </div>
+
+<section class="reviews" id="reviewsSection">
+<h2>Customer Reviews & Ratings</h2>
+<div id="ratingSummary">Loading reviews...</div>
+<div id="reviewsList"></div>
+
+<div class="panel">
+<h3>Write a Review</h3>
+<p class="note">Only customers with a completed order can submit a review. Enter your Order ID and the mobile number used for that order.</p>
+
+<form id="reviewForm">
+<label for="reviewOrderId">Order ID</label>
+<input id="reviewOrderId" type="text" required placeholder="Enter your Order ID">
+
+<label for="reviewPhone">Mobile Number</label>
+<input id="reviewPhone" type="tel" required placeholder="Enter your order mobile number">
+
+<label for="reviewRating">Your Rating</label>
+<select id="reviewRating" required>
+<option value="">Select stars</option>
+<option value="5">★★★★★ - Excellent</option>
+<option value="4">★★★★ - Very Good</option>
+<option value="3">★★★ - Good</option>
+<option value="2">★★ - Fair</option>
+<option value="1">★ - Poor</option>
+</select>
+
+<label for="reviewText">Your Review</label>
+<textarea id="reviewText" rows="4" minlength="3" maxlength="1000" required placeholder="Share your experience with this product"></textarea>
+
+<button type="submit" id="reviewButton">Submit Review</button>
+<p id="reviewMessage" class="review-message"></p>
+</form>
+</div>
+</section>
 
 <div class="viewer" id="viewer">
 <button class="close" id="closeViewer">×</button>
@@ -87,6 +133,7 @@ async function loadProduct(){
 
   currentProduct=data;
   showProduct();
+  await loadReviews();
 }
 
 function showProduct(){
@@ -273,7 +320,6 @@ function showPaymentForm(panel,customer,amount){
         throw new Error("Please enter your Transaction ID.");
       }
 
-      // Create the order only after payment details are submitted.
       if(!orderId){
         message.textContent="Creating your order...";
 
@@ -332,6 +378,107 @@ function showPaymentForm(panel,customer,amount){
     }
   });
 }
+
+/* CUSTOMER REVIEWS */
+
+function renderStars(rating){
+  const rounded=Math.round(Number(rating)||0);
+  return "★".repeat(rounded)+"☆".repeat(5-rounded);
+}
+
+async function loadReviews(){
+  const summary=document.getElementById("ratingSummary");
+  const list=document.getElementById("reviewsList");
+
+  summary.textContent="Loading reviews...";
+  list.replaceChildren();
+
+  const {data,error}=await db.from("product_reviews")
+    .select("rating,review_text,reviewer_name,created_at")
+    .eq("product_id",currentProduct.id)
+    .order("created_at",{ascending:false});
+
+  if(error){
+    summary.textContent="Reviews could not be loaded.";
+    return;
+  }
+
+  if(!data || data.length===0){
+    summary.textContent="No reviews yet. Be the first to review this product!";
+    return;
+  }
+
+  const average=data.reduce((sum,r)=>sum+Number(r.rating),0)/data.length;
+
+  summary.replaceChildren(
+    make("span",average.toFixed(1)+" / 5 ","rating-summary"),
+    make("span",renderStars(average),"stars"),
+    make("p",data.length+" customer review(s)")
+  );
+
+  data.forEach(review=>{
+    const card=make("div",undefined,"review-card");
+
+    card.append(
+      make("p",review.reviewer_name||"Verified Buyer","review-name"),
+      make("p",renderStars(review.rating),"stars"),
+      make("p",review.review_text,"review-text"),
+      make("p","Verified purchase · "+new Date(review.created_at).toLocaleDateString(),"review-date")
+    );
+
+    list.append(card);
+  });
+}
+
+document.getElementById("reviewForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+
+  const button=document.getElementById("reviewButton");
+  const message=document.getElementById("reviewMessage");
+
+  const orderId=document.getElementById("reviewOrderId").value.trim();
+  const phone=document.getElementById("reviewPhone").value.trim();
+  const rating=Number(document.getElementById("reviewRating").value);
+  const reviewText=document.getElementById("reviewText").value.trim();
+
+  if(!orderId||!phone||!rating||!reviewText){
+    message.textContent="Please complete all fields.";
+    return;
+  }
+
+  if(reviewText.length<3||reviewText.length>1000){
+    message.textContent="Review must be between 3 and 1000 characters.";
+    return;
+  }
+
+  button.disabled=true;
+  message.textContent="Submitting your review...";
+
+  try{
+    const {data,error}=await db.rpc("submit_product_review",{
+      p_order_id:orderId,
+      p_customer_phone:phone,
+      p_rating:rating,
+      p_review_text:reviewText
+    });
+
+    if(error) throw error;
+
+    if(!data || !data.success){
+      throw new Error(data?.message||"Review could not be submitted.");
+    }
+
+    message.textContent="Thank you! Your review has been submitted.";
+    document.getElementById("reviewForm").reset();
+
+    await loadReviews();
+
+  }catch(err){
+    message.textContent=err.message||"Something went wrong.";
+  }finally{
+    button.disabled=false;
+  }
+});
 
 document.getElementById("closeViewer").onclick=()=>{
   document.getElementById("viewer").style.display="none";
